@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { User, Wallet } = require('../db/models');
+const { User, Wallet, Company } = require('../db/models');
 
 /**
  * @swagger
@@ -21,7 +21,7 @@ const { User, Wallet } = require('../db/models');
  *           type: string
  *         role:
  *           type: string
- *           enum: [student, trainer, mentor, wing_admin, umbrella_admin]
+ *           enum: [student, trainer, mentor, super_admin]
  *     LoginRequest:
  *       type: object
  *       required:
@@ -51,7 +51,9 @@ const { User, Wallet } = require('../db/models');
  *           type: string
  *         role:
  *           type: string
- *           enum: [student, trainer, mentor, wing_admin, umbrella_admin]
+ *           enum: [student, trainer, mentor, super_admin]
+ *         companyId:
+ *           type: string
  */
 
 /**
@@ -74,7 +76,7 @@ const { User, Wallet } = require('../db/models');
  */
 router.post('/register', async (req, res) => {
     try {
-        const { email, password, firstName, lastName, role } = req.body;
+        const { email, password, firstName, lastName, role, companyId } = req.body;
 
         // Validate input
         if (!email || !password || !firstName || !lastName || !role) {
@@ -82,6 +84,11 @@ router.post('/register', async (req, res) => {
                 success: false,
                 message: 'All fields are required'
             });
+        }
+
+        const validRoles = ['student', 'trainer', 'mentor', 'super_admin'];
+        if (!validRoles.includes(role)) {
+            return res.status(400).json({ success: false, message: 'Invalid role' });
         }
 
         // Check if user exists
@@ -102,10 +109,11 @@ router.post('/register', async (req, res) => {
             password: hashedPassword,
             firstName,
             lastName,
-            role
+            role,
+            companyId: companyId || null // Optional at signup for students
         });
 
-        // Create wallet for trainer
+        // Create wallet for trainer (if applicable)
         if (role === 'trainer') {
             await Wallet.create({
                 userId: user.id,
@@ -114,9 +122,13 @@ router.post('/register', async (req, res) => {
             });
         }
 
+        // Create wallet for mentor (Company wallet access is separate, maybe personal wallet?)
+        // Assuming Mentors manage Company Wallet, but might have personal too. 
+        // For now, only Trainer needs personal wallet for earnings.
+
         // Generate token
         const token = jwt.sign(
-            { id: user.id, email: user.email, role: user.role },
+            { id: user.id, email: user.email, role: user.role, companyId: user.companyId },
             process.env.JWT_SECRET,
             { expiresIn: process.env.JWT_EXPIRES_IN }
         );
@@ -130,7 +142,8 @@ router.post('/register', async (req, res) => {
                     email: user.email,
                     firstName: user.firstName,
                     lastName: user.lastName,
-                    role: user.role
+                    role: user.role,
+                    companyId: user.companyId
                 },
                 token
             }
@@ -194,7 +207,7 @@ router.post('/login', async (req, res) => {
 
         // Generate token
         const token = jwt.sign(
-            { id: user.id, email: user.email, role: user.role },
+            { id: user.id, email: user.email, role: user.role, companyId: user.companyId },
             process.env.JWT_SECRET,
             { expiresIn: process.env.JWT_EXPIRES_IN }
         );
@@ -208,7 +221,8 @@ router.post('/login', async (req, res) => {
                     email: user.email,
                     firstName: user.firstName,
                     lastName: user.lastName,
-                    role: user.role
+                    role: user.role,
+                    companyId: user.companyId
                 },
                 token
             }

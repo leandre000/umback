@@ -1,38 +1,20 @@
 const express = require('express');
 const router = express.Router();
-const { Op } = require('sequelize');
 const { authenticate, authorize } = require('../middleware/auth.middleware');
-const { User, Wing, Roadmap, Session, Payment } = require('../db/models');
+const { User, Company, Roadmap, Session, Payment, Field } = require('../db/models');
 
 /**
  * @swagger
- * /api/student/wings:
- *   get:
- *     summary: Get all available wings
- *     tags: [Student Portal]
- *     security:
- *       - bearerAuth: []
- *     responses:
- *       200:
- *         description: List of wings
+ * tags:
+ *   name: Student Portal
+ *   description: Learning journey management
  */
-router.get('/wings', authenticate, authorize('student'), async (req, res) => {
-    try {
-        const wings = await Wing.findAll();
-        res.json({
-            success: true,
-            data: { wings }
-        });
-    } catch (error) {
-        res.status(500).json({ success: false, message: 'Server error', error: error.message });
-    }
-});
 
 /**
  * @swagger
- * /api/student/wing/select:
+ * /api/student/enroll:
  *   post:
- *     summary: Select a wing
+ *     summary: Enroll in a company (select company)
  *     tags: [Student Portal]
  *     security:
  *       - bearerAuth: []
@@ -43,27 +25,29 @@ router.get('/wings', authenticate, authorize('student'), async (req, res) => {
  *           schema:
  *             type: object
  *             properties:
- *               wingId:
+ *               companyId:
  *                 type: string
  *     responses:
  *       200:
- *         description: Wing selected successfully
+ *         description: Company selected successfully
  */
-router.post('/wing/select', authenticate, authorize('student'), async (req, res) => {
+router.post('/enroll', authenticate, authorize('student'), async (req, res) => {
     try {
-        const { wingId } = req.body;
+        const { companyId } = req.body;
 
-        const wing = await Wing.findByPk(wingId);
-        if (!wing) {
-            return res.status(404).json({ success: false, message: 'Wing not found' });
+        const company = await Company.findByPk(companyId);
+        if (!company) {
+            return res.status(404).json({ success: false, message: 'Company not found' });
         }
 
-        await User.update({ wingId }, { where: { id: req.user.id } });
+        // Identify if student is already enrolled? 
+        // For now, simple update.
+        await User.update({ companyId }, { where: { id: req.user.id } });
 
         res.json({
             success: true,
-            message: 'Wing selected successfully',
-            data: { wing, guidanceDocument: wing.guidanceDocument }
+            message: 'Enrolled in company successfully. Please proceed to payment.',
+            data: { company, monthlyPrice: company.monthlyPrice }
         });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Server error', error: error.message });
@@ -108,7 +92,8 @@ router.get('/roadmap', authenticate, authorize('student'), async (req, res) => {
         const roadmaps = await Roadmap.findAll({
             where: { studentId: req.user.id },
             include: [
-                { model: User, as: 'trainer', attributes: ['id', 'firstName', 'lastName', 'email'] }
+                { model: User, as: 'trainer', attributes: ['id', 'firstName', 'lastName', 'email'] },
+                { model: User, as: 'mentor', attributes: ['id', 'firstName', 'lastName', 'email'] }
             ]
         });
         res.json({ success: true, data: { roadmaps } });
@@ -180,7 +165,6 @@ router.post('/session/:sessionId/confirm', authenticate, authorize('student'), a
             studentConfirmedAt: new Date()
         });
 
-        // Check if both confirmed
         if (session.trainerConfirmed) {
             await session.update({ status: 'confirmed' });
         }
@@ -205,7 +189,11 @@ router.post('/session/:sessionId/confirm', authenticate, authorize('student'), a
  */
 router.get('/dashboard', authenticate, authorize('student'), async (req, res) => {
     try {
-        const user = await User.findByPk(req.user.id, { attributes: { exclude: ['password'] } });
+        const user = await User.findByPk(req.user.id, {
+            attributes: { exclude: ['password'] },
+            include: [{ model: Company, as: 'company', attributes: ['name', 'monthlyPrice'] }]
+        });
+
         const roadmaps = await Roadmap.findAll({ where: { studentId: req.user.id } });
 
         const now = new Date();
@@ -227,6 +215,13 @@ router.get('/dashboard', authenticate, authorize('student'), async (req, res) =>
             order: [['createdAt', 'DESC']],
             limit: 3
         });
+
+        // Find assigned mentor via Company? 
+        // Actually Student -> Company -> Mentors match? 
+        // Usually Mentor is assigned to Student individually in business logic, 
+        // but schema `Roadmap.mentorId` or `Checkup` implies relationship.
+        // Also `User.belongsTo(Company)` and `Mentor belongsTo(Company)`.
+        // We can show the Company Info.
 
         res.json({
             success: true,

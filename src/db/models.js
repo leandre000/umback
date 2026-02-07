@@ -27,7 +27,7 @@ const User = sequelize.define('User', {
         allowNull: false
     },
     role: {
-        type: DataTypes.ENUM('student', 'trainer', 'mentor', 'wing_admin', 'umbrella_admin'),
+        type: DataTypes.ENUM('super_admin', 'mentor', 'trainer', 'student'),
         allowNull: false
     },
     isActive: {
@@ -38,7 +38,7 @@ const User = sequelize.define('User', {
         type: DataTypes.BOOLEAN,
         defaultValue: false
     },
-    wingId: {
+    companyId: {
         type: DataTypes.UUID,
         allowNull: true
     },
@@ -52,12 +52,36 @@ const User = sequelize.define('User', {
     }
 }, { timestamps: true });
 
-// Wing Model
-const Wing = sequelize.define('Wing', {
+// Field Model
+const Field = sequelize.define('Field', {
     id: {
         type: DataTypes.UUID,
         defaultValue: DataTypes.UUIDV4,
         primaryKey: true
+    },
+    name: {
+        type: DataTypes.STRING,
+        allowNull: false,
+        unique: true
+    },
+    description: {
+        type: DataTypes.TEXT
+    },
+    iconUrl: {
+        type: DataTypes.STRING
+    }
+}, { timestamps: true });
+
+// Company Model (formerly Wing)
+const Company = sequelize.define('Company', {
+    id: {
+        type: DataTypes.UUID,
+        defaultValue: DataTypes.UUIDV4,
+        primaryKey: true
+    },
+    fieldId: {
+        type: DataTypes.UUID,
+        allowNull: false
     },
     name: {
         type: DataTypes.STRING,
@@ -68,6 +92,10 @@ const Wing = sequelize.define('Wing', {
     },
     guidanceDocument: {
         type: DataTypes.STRING
+    },
+    monthlyPrice: {
+        type: DataTypes.DECIMAL(10, 2),
+        defaultValue: 0.00
     }
 }, { timestamps: true });
 
@@ -235,14 +263,14 @@ const Payment = sequelize.define('Payment', {
         type: DataTypes.ENUM('pending', 'completed', 'failed'),
         defaultValue: 'completed'
     },
-    wingAmount: {
+    validUntil: {
+        type: DataTypes.DATE
+    },
+    companyAmount: {
         type: DataTypes.DECIMAL(10, 2)
     },
     umbrellaAmount: {
         type: DataTypes.DECIMAL(10, 2)
-    },
-    validUntil: {
-        type: DataTypes.DATE
     }
 }, { timestamps: true });
 
@@ -254,14 +282,14 @@ const Wallet = sequelize.define('Wallet', {
         primaryKey: true
     },
     type: {
-        type: DataTypes.ENUM('trainer', 'wing', 'umbrella'),
+        type: DataTypes.ENUM('trainer', 'company', 'umbrella'),
         allowNull: false
     },
     userId: {
         type: DataTypes.UUID,
         allowNull: true
     },
-    wingId: {
+    companyId: {
         type: DataTypes.UUID,
         allowNull: true
     },
@@ -378,12 +406,16 @@ const Checkup = sequelize.define('Checkup', {
 }, { timestamps: true });
 
 // Define Associations
-User.belongsTo(Wing, { foreignKey: 'wingId', as: 'wing' });
-Wing.hasMany(User, { foreignKey: 'wingId', as: 'users' });
+Field.hasMany(Company, { foreignKey: 'fieldId', as: 'companies' });
+Company.belongsTo(Field, { foreignKey: 'fieldId', as: 'field' });
+
+User.belongsTo(Company, { foreignKey: 'companyId', as: 'company' });
+Company.hasMany(User, { foreignKey: 'companyId', as: 'users' }); // Mentors, Trainers, Students
 
 Roadmap.belongsTo(User, { foreignKey: 'studentId', as: 'student' });
 Roadmap.belongsTo(User, { foreignKey: 'trainerId', as: 'trainer' });
 Roadmap.belongsTo(User, { foreignKey: 'mentorId', as: 'mentor' });
+// Roadmap could also belong to Company if needed, but User association is strong enough
 
 Session.belongsTo(User, { foreignKey: 'studentId', as: 'student' });
 Session.belongsTo(User, { foreignKey: 'trainerId', as: 'trainer' });
@@ -393,7 +425,7 @@ Payment.belongsTo(User, { foreignKey: 'studentId', as: 'student' });
 Payment.belongsTo(Roadmap, { foreignKey: 'roadmapId', as: 'roadmap' });
 
 Wallet.belongsTo(User, { foreignKey: 'userId', as: 'user' });
-Wallet.belongsTo(Wing, { foreignKey: 'wingId', as: 'wing' });
+Wallet.belongsTo(Company, { foreignKey: 'companyId', as: 'company' });
 Wallet.hasMany(WalletTransaction, { foreignKey: 'walletId', as: 'transactions' });
 
 WalletTransaction.belongsTo(Wallet, { foreignKey: 'walletId', as: 'wallet' });
@@ -406,7 +438,8 @@ Checkup.belongsTo(User, { foreignKey: 'mentorId', as: 'mentor' });
 module.exports = {
     sequelize,
     User,
-    Wing,
+    Field,
+    Company,
     Roadmap,
     Session,
     Payment,

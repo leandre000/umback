@@ -1,4 +1,4 @@
-const { sequelize, Wing, Wallet } = require('./models');
+const { sequelize, Field, Company, Wallet } = require('./models');
 
 async function syncDatabase() {
     try {
@@ -18,28 +18,56 @@ async function syncDatabase() {
 }
 
 async function seedData() {
-    // Check if wings already exist
-    const wingCount = await Wing.count();
-    if (wingCount === 0) {
-        // Create sample wings
-        const wings = await Wing.bulkCreate([
+    // Check if fields already exist
+    const fieldCount = await Field.count();
+
+    if (fieldCount === 0) {
+        // Create sample Fields
+        const fields = await Field.bulkCreate([
             {
-                name: 'Software Development',
-                description: 'Learn programming and software engineering',
-                guidanceDocument: 'https://example.com/sw-guide.pdf'
+                name: 'TECH',
+                description: 'Technology and Software Development',
+                iconUrl: 'https://example.com/tech-icon.png'
             },
             {
-                name: 'Data Science',
-                description: 'Master data analysis and machine learning',
-                guidanceDocument: 'https://example.com/ds-guide.pdf'
+                name: 'Visual & Audio Communication',
+                description: 'Film, Graphics, and Audio Engineering',
+                iconUrl: 'https://example.com/media-icon.png'
             },
             {
-                name: 'UX Design',
-                description: 'Create beautiful user experiences',
-                guidanceDocument: 'https://example.com/ux-guide.pdf'
+                name: 'Business & Entrepreneurship',
+                description: 'Business management and startup strategies',
+                iconUrl: 'https://example.com/biz-icon.png'
             }
         ]);
-        console.log('✅ Wings seeded');
+        console.log('✅ Fields seeded');
+
+        // Map fields to variables for company creation
+        const techField = fields.find(f => f.name === 'TECH');
+        const mediaField = fields.find(f => f.name === 'Visual & Audio Communication');
+
+        // Create sample Companies
+        const companies = await Company.bulkCreate([
+            {
+                fieldId: techField.id,
+                name: 'Dreamize Africa',
+                description: 'Tech innovation and software solutions',
+                monthlyPrice: 50.00
+            },
+            {
+                fieldId: techField.id,
+                name: 'Byose Tech',
+                description: 'Hardware and systems engineering',
+                monthlyPrice: 45.00
+            },
+            {
+                fieldId: mediaField.id,
+                name: 'Green Land Film & Television School',
+                description: 'Professional filmmaking and production',
+                monthlyPrice: 60.00
+            }
+        ]);
+        console.log('✅ Companies seeded');
 
         // Create Umbrella wallet
         await Wallet.create({
@@ -48,15 +76,16 @@ async function seedData() {
         });
         console.log('✅ Umbrella wallet created');
 
-        // Create Wing wallets
-        for (const wing of wings) {
+        // Create Company wallets
+        for (const company of companies) {
             await Wallet.create({
-                type: 'wing',
-                wingId: wing.id,
+                type: 'company',
+                companyId: company.id,
                 balance: 0
             });
         }
-        console.log('✅ Wing wallets created');
+        console.log('✅ Company wallets created');
+
     } else {
         console.log('ℹ️ Data already exists, skipping seed');
     }

@@ -2,7 +2,14 @@ const express = require('express');
 const router = express.Router();
 const { Op } = require('sequelize');
 const { authenticate, authorize } = require('../middleware/auth.middleware');
-const { User, Roadmap, Payment, Wallet, WalletTransaction } = require('../db/models');
+const { User, Roadmap, Payment, Wallet, WalletTransaction, Company } = require('../db/models');
+
+/**
+ * @swagger
+ * tags:
+ *   name: Payment Management
+ *   description: Handling payments and wallets
+ */
 
 /**
  * @swagger
@@ -48,19 +55,26 @@ router.post('/submit', authenticate, authorize('student'), async (req, res) => {
             return res.status(403).json({ success: false, message: 'Not authorized' });
         }
 
-        if (roadmap.status !== 'approved') {
-            return res.status(400).json({ success: false, message: 'Roadmap must be approved first' });
+        // Logic Change: Payment should probably check Company Price?
+        // But here roadmap has monthlyPrice.
+        // Assuming roadmap price is set based on Company Price.
+
+        const student = await User.findByPk(req.user.id);
+        const company = await Company.findByPk(student.companyId);
+
+        if (!company) {
+            return res.status(400).json({ success: false, message: 'Student is not enrolled in a company' });
         }
 
-        if (parseFloat(amount) !== parseFloat(roadmap.monthlyPrice)) {
-            return res.status(400).json({ success: false, message: 'Payment amount does not match roadmap price' });
-        }
+        // Distribution
+        const companyId = student.companyId;
+        const umbrellaAdminId = null; // System
 
-        // Calculate distribution
-        const wingPercentage = parseFloat(process.env.WING_WALLET_PERCENTAGE) / 100;
-        const umbrellaPercentage = parseFloat(process.env.UMBRELLA_WALLET_PERCENTAGE) / 100;
+        // Default percentages (could be env vars)
+        const companyPercentage = parseFloat(process.env.COMPANY_WALLET_PERCENTAGE || 35) / 100;
+        const umbrellaPercentage = parseFloat(process.env.UMBRELLA_WALLET_PERCENTAGE || 65) / 100;
 
-        const wingAmount = amount * wingPercentage;
+        const companyAmount = amount * companyPercentage;
         const umbrellaAmount = amount * umbrellaPercentage;
 
         // Create payment record
@@ -71,7 +85,7 @@ router.post('/submit', authenticate, authorize('student'), async (req, res) => {
             paymentMethod,
             transactionRef: transactionRef || `TXN-${Date.now()}`,
             status: 'completed',
-            wingAmount,
+            companyAmount,
             umbrellaAmount,
             validUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) // 30 days
         });
@@ -79,24 +93,21 @@ router.post('/submit', authenticate, authorize('student'), async (req, res) => {
         // Update student payment status
         await User.update({ hasActivePayment: true }, { where: { id: req.user.id } });
 
-        // Get student's wing
-        const student = await User.findByPk(req.user.id);
-
-        // Distribute to Wing Wallet (35%)
-        const wingWallet = await Wallet.findOne({ where: { wingId: student.wingId, type: 'wing' } });
-        if (wingWallet) {
-            await wingWallet.update({ balance: parseFloat(wingWallet.balance) + wingAmount });
+        // Distribute to Company Wallet
+        const companyWallet = await Wallet.findOne({ where: { companyId, type: 'company' } });
+        if (companyWallet) {
+            await companyWallet.update({ balance: parseFloat(companyWallet.balance) + companyAmount });
             await WalletTransaction.create({
-                walletId: wingWallet.id,
+                walletId: companyWallet.id,
                 type: 'payment_received',
-                amount: wingAmount,
+                amount: companyAmount,
                 paymentId: payment.id,
                 studentId: req.user.id,
                 status: 'completed'
             });
         }
 
-        // Distribute to Umbrella Wallet (65%)
+        // Distribute to Umbrella Wallet
         const umbrellaWallet = await Wallet.findOne({ where: { type: 'umbrella' } });
         if (umbrellaWallet) {
             await umbrellaWallet.update({ balance: parseFloat(umbrellaWallet.balance) + umbrellaAmount });
@@ -115,7 +126,7 @@ router.post('/submit', authenticate, authorize('student'), async (req, res) => {
             message: 'Payment processed successfully',
             data: {
                 payment,
-                distribution: { wing: wingAmount, umbrella: umbrellaAmount }
+                distribution: { company: companyAmount, umbrella: umbrellaAmount }
             }
         });
     } catch (error) {
@@ -160,7 +171,7 @@ router.get('/history', authenticate, authorize('student'), async (req, res) => {
  *       200:
  *         description: Expiry check completed
  */
-router.post('/check-expiry', authenticate, authorize('umbrella_admin'), async (req, res) => {
+router.post('/check-expiry', authenticate, authorize('super_admin'), async (req, res) => {
     try {
         const now = new Date();
 

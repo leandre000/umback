@@ -118,8 +118,7 @@ router.get('/:roadmapId', authenticate, async (req, res) => {
             roadmap.studentId === req.user.id ||
             roadmap.trainerId === req.user.id ||
             roadmap.mentorId === req.user.id ||
-            req.user.role === 'umbrella_admin' ||
-            req.user.role === 'wing_admin';
+            req.user.role === 'super_admin';
 
         if (!isAuthorized) {
             return res.status(403).json({ success: false, message: 'Not authorized' });

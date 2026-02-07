@@ -123,7 +123,7 @@ router.post('/trainer/withdraw', authenticate, authorize('trainer'), async (req,
  *       200:
  *         description: Earnings processed
  */
-router.post('/process-earnings', authenticate, authorize('umbrella_admin'), async (req, res) => {
+router.post('/process-earnings', authenticate, authorize('super_admin'), async (req, res) => {
     try {
         const confirmedSessions = await Session.findAll({
             where: { status: 'confirmed', earningsProcessed: false }
